@@ -14,6 +14,7 @@ from agents.realtime import (
     RealtimeAudio,
     RealtimeAudioInterrupted,
     RealtimeError,
+    RealtimeRawModelEvent,
     RealtimeRunner,
     RealtimeSession,
     RealtimeSessionEvent,
@@ -212,25 +213,27 @@ def _map_event(event: RealtimeSessionEvent) -> SessionEvent | None:
         case "error":
             assert isinstance(event, RealtimeError)
             return ErrorEvent(message=str(event.error))
-        case "history_added":
-            from agents.realtime import RealtimeHistoryAdded
-
-            assert isinstance(event, RealtimeHistoryAdded)
-            item = event.item
-            if item.type == "message":
-                role = item.role
-                text_parts = []
-                for content in item.content:
-                    if hasattr(content, "text") and content.text:
-                        text_parts.append(content.text)
-                    elif hasattr(content, "transcript") and content.transcript:
-                        text_parts.append(content.transcript)
-                if text_parts:
-                    return TranscriptEvent(
-                        role=role,
-                        text=" ".join(text_parts),
-                        item_id=item.item_id,
-                    )
-            return None
+        case "raw_model_event":
+            assert isinstance(event, RealtimeRawModelEvent)
+            return _map_raw_model_event(event)
         case _:
             return None
+
+
+def _map_raw_model_event(event: RealtimeRawModelEvent) -> SessionEvent | None:
+    """Extract transcript events from the raw model event stream."""
+    inner = event.data
+    if inner.type == "transcript_delta":
+        return TranscriptEvent(
+            role="assistant",
+            text=inner.delta,
+            item_id=inner.item_id,
+            is_partial=True,
+        )
+    elif inner.type == "input_audio_transcription_completed":
+        return TranscriptEvent(
+            role="user",
+            text=inner.transcript,
+            item_id=inner.item_id,
+        )
+    return None

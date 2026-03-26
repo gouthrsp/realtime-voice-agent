@@ -3,9 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const SAMPLE_RATE = 24000;
 
 export function useRealtimeSession() {
-  const [status, setStatus] = useState("disconnected"); // disconnected | connecting | connected
-  const [messages, setMessages] = useState([]);
-  const [toolActivity, setToolActivity] = useState([]);
+  const [status, setStatus] = useState("disconnected");
+  const [timeline, setTimeline] = useState([]);
 
   const wsRef = useRef(null);
   const audioCtxRef = useRef(null);
@@ -40,8 +39,7 @@ export function useRealtimeSession() {
   const connect = useCallback(async () => {
     if (status === "connected" || status === "connecting") return;
     setStatus("connecting");
-    setMessages([]);
-    setToolActivity([]);
+    setTimeline([]);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -52,7 +50,6 @@ export function useRealtimeSession() {
       const audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
       audioCtxRef.current = audioCtx;
 
-      // Recorder worklet
       await audioCtx.audioWorklet.addModule("/audio-recorder.worklet.js");
       const recorderNode = new AudioWorkletNode(audioCtx, "recorder-processor");
       recorderNodeRef.current = recorderNode;
@@ -60,13 +57,11 @@ export function useRealtimeSession() {
       const source = audioCtx.createMediaStreamSource(stream);
       source.connect(recorderNode);
 
-      // Playback worklet
       await audioCtx.audioWorklet.addModule("/audio-playback.worklet.js");
       const playbackNode = new AudioWorkletNode(audioCtx, "playback-processor");
       playbackNodeRef.current = playbackNode;
       playbackNode.connect(audioCtx.destination);
 
-      // WebSocket
       const apiUrl = import.meta.env.VITE_API_URL;
       let wsUrl;
       if (apiUrl) {
@@ -80,8 +75,6 @@ export function useRealtimeSession() {
 
       ws.onopen = () => {
         setStatus("connected");
-
-        // Start sending mic audio
         recorderNode.port.onmessage = (e) => {
           if (ws.readyState === WebSocket.OPEN) {
             const b64 = arrayBufferToBase64(e.data);
@@ -92,43 +85,33 @@ export function useRealtimeSession() {
 
       ws.onmessage = (e) => {
         const msg = JSON.parse(e.data);
-        handleServerMessage(msg, playbackNode, setMessages, setToolActivity);
+        handleServerMessage(msg, playbackNode, setTimeline);
       };
 
-      ws.onerror = () => {
-        cleanup();
-      };
-
-      ws.onclose = () => {
-        cleanup();
-      };
+      ws.onerror = () => cleanup();
+      ws.onclose = () => cleanup();
     } catch (err) {
       console.error("Failed to connect:", err);
       cleanup();
     }
   }, [status, cleanup]);
 
-  const disconnect = useCallback(() => {
-    cleanup();
-  }, [cleanup]);
+  const disconnect = useCallback(() => cleanup(), [cleanup]);
 
-  const sendText = useCallback(
-    (text) => {
-      if (wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: "message", text }));
-      }
-    },
-    []
-  );
+  const sendText = useCallback((text) => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "message", text }));
+    }
+  }, []);
 
   useEffect(() => {
     return () => cleanup();
   }, [cleanup]);
 
-  return { status, messages, toolActivity, connect, disconnect, sendText };
+  return { status, timeline, connect, disconnect, sendText };
 }
 
-function handleServerMessage(msg, playbackNode, setMessages, setToolActivity) {
+function handleServerMessage(msg, playbackNode, setTimeline) {
   switch (msg.type) {
     case "audio": {
       const raw = base64ToArrayBuffer(msg.data);
@@ -140,24 +123,84 @@ function handleServerMessage(msg, playbackNode, setMessages, setToolActivity) {
       break;
     }
     case "transcript": {
-      setMessages((prev) => [
-        ...prev,
-        { role: msg.role, text: msg.text, id: msg.item_id },
-      ]);
+      if (msg.is_partial) {
+        setTimeline((prev) => {
+          const idx = prev.findLastIndex(
+            (e) => e.kind === "message" && e.id === msg.item_id
+          );
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = {
+              ...updated[idx],
+              text: updated[idx].text + msg.text,
+            };
+            return updated;
+          }
+          return [
+            ...prev,
+            {
+              kind: "message",
+              role: "assistant",
+              text: msg.text,
+              id: msg.item_id,
+              ts: Date.now(),
+            },
+          ];
+        });
+      } else {
+        setTimeline((prev) => [
+          ...prev,
+          {
+            kind: "message",
+            role: msg.role,
+            text: msg.text,
+            id: msg.item_id,
+            ts: Date.now(),
+          },
+        ]);
+      }
       break;
     }
     case "tool_start": {
-      setToolActivity((prev) => [
+      setTimeline((prev) => [
         ...prev,
-        { type: "start", tool: msg.tool_name, args: msg.arguments, ts: Date.now() },
+        {
+          kind: "tool",
+          status: "running",
+          tool: msg.tool_name,
+          args: msg.arguments,
+          output: null,
+          ts: Date.now(),
+        },
       ]);
       break;
     }
     case "tool_end": {
-      setToolActivity((prev) => [
-        ...prev,
-        { type: "end", tool: msg.tool_name, output: msg.output, ts: Date.now() },
-      ]);
+      setTimeline((prev) => {
+        const idx = prev.findLastIndex(
+          (e) => e.kind === "tool" && e.tool === msg.tool_name && e.status === "running"
+        );
+        if (idx >= 0) {
+          const updated = [...prev];
+          updated[idx] = {
+            ...updated[idx],
+            status: "done",
+            output: msg.output,
+          };
+          return updated;
+        }
+        return [
+          ...prev,
+          {
+            kind: "tool",
+            status: "done",
+            tool: msg.tool_name,
+            args: msg.arguments,
+            output: msg.output,
+            ts: Date.now(),
+          },
+        ];
+      });
       break;
     }
     case "error": {

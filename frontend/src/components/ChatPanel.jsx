@@ -1,13 +1,11 @@
 import React, { useEffect, useRef } from "react";
 
-export function ChatPanel({ messages, toolActivity, status }) {
+export function ChatPanel({ timeline, status }) {
   const bottomRef = useRef(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, toolActivity]);
-
-  const timeline = buildTimeline(messages, toolActivity);
+  }, [timeline]);
 
   return (
     <div className="chat-panel">
@@ -36,8 +34,8 @@ export function ChatPanel({ messages, toolActivity, status }) {
       )}
 
       {timeline.map((item, i) => (
-        <div key={i} className={`chat-item ${item.type}`}>
-          {item.type === "message" && (
+        <div key={i} className={`chat-item ${item.kind}`}>
+          {item.kind === "message" && (
             <div className={`message ${item.role}`}>
               <div className="message-role">
                 {item.role === "user" ? "You" : "Agent"}
@@ -45,13 +43,21 @@ export function ChatPanel({ messages, toolActivity, status }) {
               <div className="message-text">{item.text}</div>
             </div>
           )}
-          {item.type === "tool" && (
+          {item.kind === "tool" && (
             <div className="tool-event">
               <span className="tool-badge">{item.tool}</span>
-              {item.status === "start" && (
-                <span className="tool-status running">running...</span>
+              {item.status === "running" && (
+                <>
+                  <span className="tool-status running">running...</span>
+                  {item.args && (
+                    <details className="tool-args">
+                      <summary>Query</summary>
+                      <pre>{item.args}</pre>
+                    </details>
+                  )}
+                </>
               )}
-              {item.status === "end" && item.output && (
+              {item.status === "done" && item.output && (
                 <details className="tool-output">
                   <summary>Result</summary>
                   <pre>{item.output}</pre>
@@ -65,29 +71,4 @@ export function ChatPanel({ messages, toolActivity, status }) {
       <div ref={bottomRef} />
     </div>
   );
-}
-
-function buildTimeline(messages, toolActivity) {
-  const items = [];
-
-  for (const msg of messages) {
-    items.push({
-      type: "message",
-      role: msg.role,
-      text: msg.text,
-      ts: 0,
-    });
-  }
-
-  for (const ta of toolActivity) {
-    items.push({
-      type: "tool",
-      tool: ta.tool,
-      status: ta.type,
-      output: ta.output,
-      ts: ta.ts,
-    });
-  }
-
-  return items;
 }

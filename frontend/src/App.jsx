@@ -4,7 +4,7 @@ import { Controls } from "./components/Controls";
 import { useRealtimeSession } from "./hooks/useRealtimeSession";
 
 export default function App() {
-  const { status, messages, toolActivity, connect, disconnect, sendText } =
+  const { status, timeline, connect, disconnect, sendText } =
     useRealtimeSession();
 
   return (
@@ -15,11 +15,7 @@ export default function App() {
       </header>
 
       <main className="app-main">
-        <ChatPanel
-          messages={messages}
-          toolActivity={toolActivity}
-          status={status}
-        />
+        <ChatPanel timeline={timeline} status={status} />
       </main>
 
       <footer className="app-footer">
