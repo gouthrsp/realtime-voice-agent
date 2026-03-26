@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 
-export function Controls({ status, onConnect, onDisconnect, onSendText }) {
+export function Controls({ status, onConnect, onDisconnect, onSendText, onClearChat }) {
   const [text, setText] = useState("");
 
   const handleSend = () => {
@@ -40,9 +40,14 @@ export function Controls({ status, onConnect, onDisconnect, onSendText }) {
             )}
           </button>
         ) : (
-          <button className="btn btn-danger" onClick={onDisconnect}>
-            <StopIcon /> End Session
-          </button>
+          <>
+            <button className="btn btn-secondary" onClick={onClearChat}>
+              Clear Chat
+            </button>
+            <button className="btn btn-danger" onClick={onDisconnect}>
+              <StopIcon /> End Session
+            </button>
+          </>
         )}
       </div>
 

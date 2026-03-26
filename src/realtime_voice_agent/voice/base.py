@@ -39,6 +39,14 @@ class ToolEndEvent:
 
 
 @dataclass
+class UserTurnStartedEvent:
+    """Emitted when the server creates a user input item (before transcription completes)."""
+
+    item_id: str
+    text: str = ""
+
+
+@dataclass
 class ErrorEvent:
     message: str
 
@@ -47,6 +55,7 @@ SessionEvent = (
     AudioEvent
     | AudioInterruptedEvent
     | TranscriptEvent
+    | UserTurnStartedEvent
     | ToolStartEvent
     | ToolEndEvent
     | ErrorEvent

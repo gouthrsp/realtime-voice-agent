@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     host: str = "0.0.0.0"
     port: int = 8000
 
-    agent_name: str = "Data Expert"
+    agent_name: str = "Jarvis"
     agent_instructions_extra: str = ""
 
     model_config = {"env_file": ".env", "extra": "ignore"}

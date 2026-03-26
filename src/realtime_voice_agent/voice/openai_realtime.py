@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from agents import FunctionTool, function_tool
@@ -32,6 +33,7 @@ from .base import (
     ToolEndEvent,
     ToolStartEvent,
     TranscriptEvent,
+    UserTurnStartedEvent,
 )
 
 if TYPE_CHECKING:
@@ -39,33 +41,8 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT_TEMPLATE = (
-    "You are {agent_name}, a helpful and knowledgeable voice assistant "
-    "that answers questions about a dataset.\n\n"
-    "## Available Data\n\n"
-    "### Structured Query Store\n"
-    "{schema_description}\n\n"
-    "Use the `query_data` tool to run queries against this store. "
-    "Always prefer precise queries.\n\n"
-    "### Semantic Search Store\n"
-    "{capabilities_description}\n\n"
-    "Use the `search_content` tool for meaning-based search over text content.\n"
-    "Use this when questions involve themes, concepts, plot elements, "
-    "or subjective content that can't be answered with structured queries alone.\n\n"
-    "## Behavior Guidelines\n"
-    "- When a user's query is ambiguous (e.g., 'Al Pacino movies' could mean "
-    "lead or any role), ask a clarifying question before running a query.\n"
-    "- Provide brief reasoning with your answers -- explain why you chose "
-    "the query you did.\n"
-    "- After answering, suggest 2-3 related items or follow-up questions "
-    "the user might find interesting.\n"
-    "- For questions combining structured filters with semantic meaning "
-    "(e.g., 'comedy movies about death'), use BOTH tools: first query_data "
-    "for the structured filter, then search_content for the semantic part, "
-    "or vice versa.\n"
-    "- Keep responses conversational and concise since this is a voice interface.\n"
-    "{extra_instructions}"
-)
+_PROMPT_PATH = Path(__file__).resolve().parent.parent / "system_prompt.txt"
+SYSTEM_PROMPT_TEMPLATE = _PROMPT_PATH.read_text()
 
 
 def _build_system_prompt(
@@ -236,4 +213,14 @@ def _map_raw_model_event(event: RealtimeRawModelEvent) -> SessionEvent | None:
             text=inner.transcript,
             item_id=inner.item_id,
         )
+    elif inner.type == "item_updated":
+        item = inner.item
+        if getattr(item, "role", None) == "user":
+            text = ""
+            for part in getattr(item, "content", []):
+                if getattr(part, "type", None) == "input_text" and part.text:
+                    text = part.text
+                elif getattr(part, "type", None) == "input_audio" and part.transcript:
+                    text = part.transcript
+            return UserTurnStartedEvent(item_id=item.item_id, text=text)
     return None

@@ -21,6 +21,7 @@ from .voice.base import (
     ToolEndEvent,
     ToolStartEvent,
     TranscriptEvent,
+    UserTurnStartedEvent,
     VoiceProvider,
 )
 
@@ -165,6 +166,12 @@ def _serialize_event(event: SessionEvent) -> dict | None:
             "type": "tool_end",
             "tool_name": event.tool_name,
             "output": event.output[:500],
+        }
+    elif isinstance(event, UserTurnStartedEvent):
+        return {
+            "type": "user_turn_started",
+            "item_id": event.item_id,
+            "text": event.text,
         }
     elif isinstance(event, ErrorEvent):
         return {

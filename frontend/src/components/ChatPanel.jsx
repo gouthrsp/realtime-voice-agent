@@ -40,7 +40,15 @@ export function ChatPanel({ timeline, status }) {
               <div className="message-role">
                 {item.role === "user" ? "You" : "Agent"}
               </div>
-              <div className="message-text">{item.text}</div>
+              <div className="message-text">
+                {item.pending ? (
+                  <span className="pending-transcript">
+                    <span className="pulse-dot" /> Listening...
+                  </span>
+                ) : (
+                  item.text
+                )}
+              </div>
             </div>
           )}
           {item.kind === "tool" && (

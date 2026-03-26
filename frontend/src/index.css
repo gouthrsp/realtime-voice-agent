@@ -180,6 +180,19 @@ body {
   word-break: break-word;
 }
 
+.pending-transcript {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.pending-transcript .pulse-dot {
+  width: 8px;
+  height: 8px;
+}
+
 /* Tool events */
 .tool-event {
   display: flex;
@@ -245,6 +258,7 @@ body {
 .controls-row {
   display: flex;
   justify-content: center;
+  gap: 8px;
 }
 
 .text-input-row {

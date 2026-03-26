@@ -4,7 +4,7 @@ import { Controls } from "./components/Controls";
 import { useRealtimeSession } from "./hooks/useRealtimeSession";
 
 export default function App() {
-  const { status, timeline, connect, disconnect, sendText } =
+  const { status, timeline, connect, disconnect, sendText, clearChat } =
     useRealtimeSession();
 
   return (
@@ -24,6 +24,7 @@ export default function App() {
           onConnect={connect}
           onDisconnect={disconnect}
           onSendText={sendText}
+          onClearChat={clearChat}
         />
       </footer>
     </div>

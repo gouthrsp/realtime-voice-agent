@@ -108,7 +108,9 @@ export function useRealtimeSession() {
     return () => cleanup();
   }, [cleanup]);
 
-  return { status, timeline, connect, disconnect, sendText };
+  const clearChat = useCallback(() => setTimeline([]), []);
+
+  return { status, timeline, connect, disconnect, sendText, clearChat };
 }
 
 function handleServerMessage(msg, playbackNode, setTimeline) {
@@ -122,8 +124,28 @@ function handleServerMessage(msg, playbackNode, setTimeline) {
       playbackNode.port.postMessage("flush");
       break;
     }
+    case "user_turn_started": {
+      setTimeline((prev) => {
+        if (prev.some((e) => e.kind === "message" && e.id === msg.item_id)) {
+          return prev;
+        }
+        return [
+          ...prev,
+          {
+            kind: "message",
+            role: "user",
+            text: msg.text || "",
+            id: msg.item_id,
+            pending: !msg.text,
+            ts: Date.now(),
+          },
+        ];
+      });
+      break;
+    }
     case "transcript": {
       if (msg.is_partial) {
+        // Assistant streaming -- accumulate delta in-place by item_id
         setTimeline((prev) => {
           const idx = prev.findLastIndex(
             (e) => e.kind === "message" && e.id === msg.item_id
@@ -147,17 +169,34 @@ function handleServerMessage(msg, playbackNode, setTimeline) {
             },
           ];
         });
-      } else {
-        setTimeline((prev) => [
-          ...prev,
-          {
-            kind: "message",
-            role: msg.role,
-            text: msg.text,
-            id: msg.item_id,
-            ts: Date.now(),
-          },
-        ]);
+      } else if (msg.role === "user") {
+        if (!msg.text || !msg.text.trim()) break;
+        // Fill in the placeholder created by user_turn_started
+        setTimeline((prev) => {
+          const idx = prev.findIndex(
+            (e) => e.kind === "message" && e.id === msg.item_id
+          );
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = {
+              ...updated[idx],
+              text: msg.text,
+              pending: false,
+            };
+            return updated;
+          }
+          // Fallback: no placeholder found, append
+          return [
+            ...prev,
+            {
+              kind: "message",
+              role: "user",
+              text: msg.text,
+              id: msg.item_id,
+              ts: Date.now(),
+            },
+          ];
+        });
       }
       break;
     }
